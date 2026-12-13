@@ -297,7 +297,9 @@ Failure → regenerate. Up to 8 attempts, then fall back to a pure recursive-bac
 ### 9.2 Generator
 
 ```
-W = H = 25 (depth 1-3) → 33 (4-6) → 41 (7+)          // odd numbers, cell = 2.0 m
+W = H = 21 (band 0) → 25 → 29 → 33 (band 3)           // odd numbers, cell = 2.0 m
+// Corrected 2026-12: the shipped sizes are data/levels.json and CFG.sizes
+// (src/config.js:59). The old "41 (7+)" sketch was never generated.
 1. Carve a perfect maze with recursive backtracker on the odd grid.
 2. Braid: open 15% (+5% per 3 depths, cap 35%) of dead ends to create loops.
    Loop-free mazes feel claustrophobic and make ghost/line-of-sight enemies unfair.
@@ -386,14 +388,16 @@ The user supplies music files later. Code must work with the folder empty.
 
 - Location: `assets/music/`
 - Contract: `assets/music/manifest.json` → `{ "tracks": ["track01.mp3", ...] }`; if the manifest is missing, build the list at load with `import.meta.glob('../../assets/music/*.{mp3,ogg,wav,m4a}', { eager: true, query: '?url' })`.
-- On every new level, pick a random track from a **shuffle bag** (no repeats until the bag is exhausted, then reshuffle). Crossfade 1.2 s from the previous track. Loop the track.
+- On every new level, pick a random track from a **shuffle bag** (no repeats until the bag is exhausted, then reshuffle). Crossfade 1.2 s from the previous track. ~~Loop the track.~~ Corrected 2026-12: cues do **not** loop — `src/audio/music.js:113` sets `el.loop = false`, because a hard restart of a piece is an audible bump; one cue ends and the next starts through the crossfade.
 - On Game Over, duck to 20 % volume; on main menu, pick one track and loop it.
 - If no tracks are found: silent, one `console.warn`, HUD shows "music: none". Do not crash and do not synthesise placeholder music.
 - Mute toggle `M`; music volume slider separate from SFX.
 
 ### 12.2 Sound effects
 
-The ComfyUI server only produces images, so SFX are **synthesised at runtime with WebAudio** (no audio files needed, zero licensing risk, easy to tune). One shared implementation file `src/audio/sfx.js`, with an optional override: if `assets/audio/sfx/<name>.<ext>` exists, that file wins — so the user can drop real recordings in later without code changes.
+The ComfyUI server only produces images, so SFX were originally **synthesised at runtime with WebAudio** (no audio files needed, zero licensing risk, easy to tune). One shared implementation file `src/audio/sfx.js`, with an optional override: if `assets/audio/sfx/<name>.<ext>` exists, that file wins — so the user can drop real recordings in later without code changes.
+
+**Status corrected 2026-12:** the override path is what ships. `assets/audio/sfx/` holds **35** generated MP3s (1.5 MB, Stable Audio 3 — see README "Sound effects"), `src/audio/sfx.js` has **35** recipes as the fallback (`bow_empty`, `weapon_swap`, `magic_orb_cast` were added after this section was written), and the integration suite asserts that every event has a generated file. The list below is the original 32-event plan.
 
 Required bank: `swing_whoosh`, `hit_metal`, `hit_flesh`, `hit_slime`, `bow_draw`, `bow_release`, `arrow_impact`, `fireball_cast`, `fireball_impact`, `ghost_moan`, `ghost_hit`, `slime_squelch`, `orc_grunt`, `orc_death`, `archer_call`, `pickup_gear`, `equip_upgrade`, `salvage`, `heal`, `extra_life`, `armor_break`, `player_hurt`, `player_death`, `stairs_start`, `stairs_complete`, `menu_click`, `menu_back`, `level_start`, `boss_roar`, `distant_drip`, `distant_skitter`, `distant_stone`.
 
@@ -472,7 +476,7 @@ Prompt template for tiles: `${STYLE}, <material description>, <palette named aff
 
 ### 13.5 Master asset inventory
 
-`filename_prefix` is `strata-<cat>-<slug>` **with underscores kept in the slug** (`strata-tex-wall_crypt`, `strata-en-orc_grunt`). Total **88** images; all at 8 steps.
+`filename_prefix` is `strata-<cat>-<slug>` **with underscores kept in the slug** (`strata-tex-wall_crypt`, `strata-en-orc_grunt`). Total **88** images planned; all at 8 steps. *(Corrected 2026-12: `assets/images/manifest.json` carries **82** records — the props and UI folders hold 6 and 11 files against the 8 and 15 planned. `loot_pedestal` and `torch_sconce` were never generated: `src/world/propMeshes.js` builds them as geometry. `npm run qa:assets` prints the live set.)*
 Batch 1 = Textures (16) + Enemies (23) = 39. Batch 2 = Props (8) + Items (18) + VFX (8) + UI (15) = 49.
 Enemies are 23, not 24: the Spider family has no Tier 4 variant (§6.2), and the Tier 4 slot in `data/enemies.json` reuses `t3/bone_spider`.
 
@@ -499,6 +503,7 @@ Enemies are 23, not 24: the Spider family has no Tier 4 variant (§6.2), and the
 
 **Enemies — 1024×1024, `BG-SPRITE`** (`assets/images/enemies/<tier>/`)
 One sprite per variant, 25 total. Photoreal creature, full body, standing pose, no weapon clip issues.
+*(Corrected 2026-12: **23** shipped — the table below lists 23, and `assets/images/enemies/` holds 23.)*
 
 | slug | prompt core |
 |---|---|
@@ -738,6 +743,7 @@ Shipping got cheaper rather than dearer. The renderer caps a tile at 512 px insi
 mirrored composite, so the 1024 px PNGs were 15.5 MB of transfer for detail the browser
 discarded. At the size actually used and encoded opaque WebP the tiles are 0.98 MB; normal
 maps add 1.01 MB and roughness maps 0.3 MB. The site is 29.1 MB, down from 42.2 MB.
+*(Corrected 2026-12: both figures are stale snapshots of a growing payload — measured **47.7 MB** on 2026-12-13 with the `_*/` archive folders excluded. `npm run check:build` prints the authoritative count and size for a given build.)*
 
 **Normal maps are derived offline, not generated.** Luminance → wrapping box blur → Sobel →
 normalise (`tools/normalFromAlbedo.mjs`). A normal map is geometry rather than imagery, so
@@ -1339,7 +1345,7 @@ DungeonGame/
     main.js                 scene, loop, state machine, run/level/descend, pickups
     config.js               tuning constants (§16)
     input.js                pointer lock, WASD, interact, pause, mute
-    selftest.js             20 in-browser integration checks
+    selftest.js             in-browser integration checks (prints its own count; ~107 today)
     world/
       levelGen.js           §9 generator + validator (backtracker, braid, rooms)
       levelView.js          instanced walls, floor/ceiling, props, torches, staircase
@@ -1363,10 +1369,10 @@ DungeonGame/
   data/
     enemies.json items.json quality.json biomes.json levels.json
   assets/
-    images/                 generated (§13) + manifest.json (88 records)
+    images/                 generated (§13) + manifest.json (82 records today; 88 planned)
       textures/ enemies/<t1..t4>/ props/ items/ vfx/ ui/
-    music/                  USER-SUPPLIED, ships empty + manifest.json
-    audio/sfx/              optional overrides, ships empty
+    music/                  USER-SUPPLIED, ships 8 ACE-Step cues (30.3 MB) + manifest.json + credits.json
+    audio/sfx/              35 generated MP3s (1.5 MB) that win over the WebAudio recipes
 ```
 
 The original sketch listed `combat/`, `state/`, `enemyAI/`, `render/sprites.js` and

@@ -12,6 +12,10 @@ server; the maze, the difficulty curve, the loot and the combat are procedural.
 Design document: [`GAME_DESIGN_SPEC.md`](GAME_DESIGN_SPEC.md) — the build follows it,
 and the spec has been updated wherever implementation proved it wrong.
 
+Documentation index: [`docs/`](docs/) — architecture, testing, deployment, asset licensing,
+changelog, roadmap, and the decision records behind the parts that look strange.
+Contributing rules: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Running it
 
 ```
@@ -35,7 +39,7 @@ the image list is resolved when the server starts (see *Dev notes*).
 | Mouse | Look (pointer lock) |
 | `W A S D` | Move |
 | `Shift` | Run |
-| Left click / `Space` | Attack |
+| Left click | Attack |
 | `1` | Melee weapon |
 | `2` | Bow (refused if you have no bow, or no arrows) |
 | `E` / `F` | Interact (stairs, chests) |
@@ -65,7 +69,7 @@ Health comes back only from potions.
 npm test              # levels + loot + movement + file-name case + sprite-animation keying (Node, ~35 s)
 npm run test:case     # every asset key the code names matches the spelling on disk
 npm run test:video    # the animation keyer: compose a sprite on a measured backdrop, key it back out
-npm run test:game     # boots the real game in headless Edge, 42 integration checks
+npm run test:game     # boots the real game in headless Edge and runs src/selftest.js (~107 checks today; the count is printed)
 npm run test:keys     # chroma-key QA: measures every generated sprite, non-zero exit if one keys badly
 npm run build && npm run check:build   # the built site, served as plain static files, not the dev server
 ```
@@ -73,7 +77,9 @@ npm run build && npm run check:build   # the built site, served as plain static 
 All currently pass: 200/200 generated levels solvable, the loot spread
 checks, the collision checks, the file-name case audit (every asset key the code names
 matches the spelling on disk, which any case-sensitive host such as Pages requires),
-42/42 integration checks (including that opaque chroma art and genuinely transparent RGBA art
+the integration suite (`src/selftest.js`; it prints its own count, so it is never quoted
+here — on 2026-12-13 a fresh clone reported 107 passed / 8 failed, and the failures are
+open issues), including that opaque chroma art and genuinely transparent RGBA art
 are told apart and keyed accordingly, and that WASD and the arrow
 keys move the way the camera actually points, that every prop kind resolves to geometry or
 real art, that no torch floats free of a wall, that each enemy family ramps its silhouette
@@ -81,8 +87,8 @@ by tier, that the splat and trail effects are wired to the creatures they were d
 that an archer's shot travels toward the player, that a pedestal bow sits beside a quiver of
 five arrows, that the pause cheat `L` + digits jumps the run to a real generated depth, and
 that the quiver gates the bow: a shot spends an arrow, an empty quiver hands the blade back
-and refuses `2`, and an archer's carcass yields between 1 and 3 arrows), and 57/57 sprites
-key clean.
+and refuses `2`, and an archer's carcass yields between 1 and 3 arrows), and every sprite in
+the keyed set (`enemies`, `items`, `props`, `vfx` — 55 today) keying clean.
 
 Art QA, which renders a report you can look at instead of reading numbers:
 
@@ -102,8 +108,8 @@ npm run shot -- index.html play.png 1280 720 "?demo=1&seed=alpha&depth=9&preview
 ```
 
 Each starts its own Vite server, so they work whether or not `npm run dev` is running.
-The game page preloads 88 textures, so `SHOT_BUDGET=150000 npm run shot -- index.html ...`
-raises the headless time budget when a screenshot comes back empty. A shot can also fail
+The game page preloads a full depth's textures, so
+`SHOT_BUDGET=150000 npm run shot -- index.html ...` raises the headless time budget when a screenshot comes back empty. A shot can also fail
 while the art pipeline is mid-write — PNGs being replaced under the dev server can break the
 page's preload — so re-run it after a generation batch lands. `test:game` is immune, because
 the self-test skips art preloading.
@@ -167,7 +173,9 @@ project site is served under `/<user>/<repo>/`, which is why the Vite config use
 `assets/music/` by a small build plugin, because a hosted page cannot read your source
 tree) or `.nojekyll` (kept in `public/`, telling Pages not to run the site through Jekyll).
 
-Two limits, both from Pages rather than from the game: the whole site is about **53 MB**,
+Two limits, both from Pages rather than from the game: the whole site is about **48 MB**
+(measured from `assets/` with the `_*/` archive folders excluded, 2026-12-13 — the
+`check:build` output prints the authoritative number for a given build),
 which is a real first download, and Pages allows 1 GB of storage and roughly 100 GB of
 bandwidth a month — comfortable for sharing with friends, not for a launch on a front page.
 The tiling textures are most of the weight and are the one part that could be lossily
@@ -485,8 +493,8 @@ a texture on first draw and compiles a material on first use, which put a **one-
 level entry** and left shader programs climbing from 12 to 21 in the middle of a fight — cost the
 network panel cannot show, because the bytes were already downloaded.
 
-Known costs at a mid depth: **158 draw calls, 175k triangles, 12 point lights + 1 spotlight
-compiled into every material, pixel ratio up to 2.** Dropping loot does not recompile anything,
+Known costs at a mid depth: **158 draw calls, 175k triangles, `CFG.lightPool` point lights
+(6 today) plus 1 headlamp spotlight compiled into every material, pixel ratio up to 2.** Dropping loot does not recompile anything,
 and the minimap repaints at 20 Hz rather than every frame.
 
 What the four runs above actually showed on the owner's machine: `p50` stayed at 31–32 ms with
@@ -513,11 +521,12 @@ src/main.js                   preloadLevelAssets, the DESCENT progress card
 
 - Boot loads nothing heavy; the menu appears immediately. The art that any moment can need
   (item icons, effects, HUD frames) rides along with the first descent, and the **sound bank is
-  decoded in the background while the menu is up** — 35 files, about 1.4 MB. Fetching an effect
+  decoded in the background while the menu is up** — 35 files, 1.5 MB measured. Fetching an effect
   on first use cost a round trip inside a sword swing: 56 ms for a single 26 KB effect that was
   already in the browser cache, because even a cached file pays a `304` revalidation.
-- A cold band costs about 74 images and 13 clips — roughly 2 MB — paid once per biome/tier
-  change, not per depth.
+- A cold biome/tier band costs roughly 2 MB, paid once per biome/tier change, not per depth.
+  The exact set is computed per depth by `src/world/levelAssets.js` and printed by the
+  DESCENT progress card, so it is not restated here as a file count.
 - About two seconds after the level starts, the next band's monsters, the next biome's surfaces
   and **this biome's music cues** are warmed in the background, so a transition doesn't pay for
   them at the moment it happens and a new track starts at its first sample instead of fading in
@@ -664,9 +673,10 @@ costs about a third more bytes.
   113 MB instead of 53, every one of them unreachable by the game. The glob now carries a
   negated pattern for `images/_*/**,` and `npm run check:build` prints the file count and
   total size, so a surprise like that shows up before a visitor pays for it.
-- **Node is not on PATH** on this machine. Use the full path
-  (`C:\Program Files\nodejs\npm.cmd`), and prepend `C:\Program Files\nodejs` to `$env:PATH`
-  for scripts that shell out to `node`.
+- **Node may not be on `PATH`.** On the owner's machine it lives in `C:\Program Files\nodejs\`;
+  on another dev box it is `C:\Tools\node\`. Either way, prepend the Node folder to
+  `$env:PATH` so scripts that shell out to `node` work — do not hard-code one of these paths
+  into a tool.
 - Levels, spawns, drops and quality rolls all come from one seeded RNG per run, so the
   same seed always produces the same level. Frame-rate-dependent `Math.random()` is
   used only for cosmetics.
